@@ -19,22 +19,18 @@ func main() {
 
 	if *showVersion {
 		fmt.Println(metadata.String())
-
 		return
 	}
 
-	if err := run(context.Background()); err != nil {
-		slog.Error("application failed", "error", err)
-		os.Exit(1)
-	}
-}
-
-// run starts the application and blocks until the context is canceled by
-// SIGINT or SIGTERM. Cleanup registered with defer runs before returning.
-func run(ctx context.Context) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	run(ctx)
+}
+
+// run starts the application and blocks until ctx is canceled.
+// Cleanup registered with defer runs before returning.
+func run(ctx context.Context) {
 	slog.Info("starting",
 		"app", metadata.AppName,
 		"version", metadata.Version,
@@ -44,6 +40,4 @@ func run(ctx context.Context) error {
 	<-ctx.Done()
 
 	slog.Info("shutting down", "reason", context.Cause(ctx))
-
-	return nil
 }

@@ -138,7 +138,6 @@ formatters:
     - gofumpt
     - gci
     - goimports
-    - golines
   settings:
     gofumpt:
       extra:
@@ -150,8 +149,6 @@ formatters:
         - default
         - localmodule
       custom-order: true
-    golines:
-      max-len: 120
   exclusions:
     generated: strict
 

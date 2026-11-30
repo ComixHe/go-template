@@ -1,185 +1,135 @@
-# Golang Project Template
+# Go Application Template
 
-[![Checks][badge-checks]][actions]
-[![Latest Release][badge-release]][releases]
-[![Codecov][badge-codecov]][codecov]
-[![Go Report Card][badge-grc]][grc]
+Personal template for Go services and CLIs.
 
-[badge-checks]: https://img.shields.io/github/check-runs/ComixHe/go-template/main
-[actions]: https://github.com/ComixHe/go-template/actions
+- `cmd/` for binaries, `internal/` for private packages
+- No runtime dependencies
+- Releases follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html)
+- Task-based local workflow
+- CI: REUSE, lint with SARIF, Dependency Review, race tests, govulncheck,
+  Codecov and cross-builds
+- Release on `v*` tags: draft release with archives, SPDX SBOMs, checksums,
+  cosign signature and provenance attestation
+- REUSE metadata: Apache-2.0 code, CC-BY-4.0 docs
 
-[badge-release]: https://img.shields.io/github/release-date/ComixHe/go-template
-[releases]: https://github.com/ComixHe/go-template/releases
+## Structure
 
-[badge-codecov]: https://codecov.io/gh/ComixHe/go-template/graph/badge.svg
-[codecov]: https://codecov.io/gh/ComixHe/go-template
+- `cmd/<app>/` — one `main` package per binary
+- `internal/` — private packages, including `metadata` for linker-injected app
+  name, version and commit
+- `.github/workflows/` — CI, CodeQL, scheduled govulncheck and release
+  `ci.yaml` is reusable from `release.yaml`
+- `.goreleaser.yaml` — build matrix, archives, SBOMs, signing and attestation
+- `.golangci.yaml`, `.editorconfig`, `.gitattributes` — lint and format baseline
+- `Taskfile.yaml` — local entry points for the workflow below
+- `REUSE.toml` and `LICENSES/` — licensing metadata for every file
 
-[badge-grc]: https://goreportcard.com/badge/github.com/ComixHe/go-template
-[grc]: https://goreportcard.com/report/github.com/ComixHe/go-template
+## Workflow
 
-A small, modern Go application template:
+The Taskfile covers:
 
-- [go.dev layout](https://go.dev/doc/modules/layout): `cmd/` for binaries, `internal/` for everything else
-- No runtime dependencies, dev tools are pinned in `go.mod` with Go 1.24 `tool` directives
-- Task-based workflow, minimal but strict lint set (43 linters), race and vulnerability gates
-- Pinned Go/tool/action versions, REUSE license compliance, Dependabot, Codecov
-- Tag-driven releases: draft GitHub release, SBOMs, checksums, Sigstore signing, provenance attestation
+- module tidying and checksum verification
+- formatting and linting, with an optional fix mode
+- workflow linting
+- unit tests, race tests with coverage, and optional ASan/MSan for cgo projects
+- vulnerability scanning through the tools pinned in `go.mod`
+- building one or all applications, installing binaries and cleaning artifacts
+- a pre-push gate that runs module checks, lint, actionlint, race tests and the
+  vulnerability scan
 
-## Requirements
+Builds always invoke the Go compiler, so flag changes, Git metadata and embedded
+assets are respected while the build cache avoids recompilation. A debug build is
+available when debugging is needed.
 
-- Go 1.27.3+
-- [Task](https://taskfile.dev/) 3.54+
-- [golangci-lint](https://golangci-lint.run/) v2.15+
-- Optional: `reuse`, GoReleaser v2.20.3+, `syft`, `cosign`
+## Version policy
 
-## Quick start
+`go.mod` is the single source of truth for Go, CI and release both use
+`go-version-file: go.mod`.
 
-```bash
-git clone https://github.com/ComixHe/go-template.git
-cd go-template
-task tidy
-task build
-./bin/demo
-./bin/demo -version
-```
+Tools that shape release artifacts are pinned in `.github/tool-versions.env`:
 
-## Layout
+- `GORELEASER_VERSION`
+- `SYFT_VERSION`
 
-```text
-cmd/demo/              # one directory per binary (package main)
-internal/metadata/     # private packages, not importable by other modules
-```
+Everything else follows upstream: Task `3.x`, latest golangci-lint, the official
+reuse action (6.x), and the `cosign-installer` default.
 
-No `pkg/`, `api/`, `configs/`, `init/`, `scripts/` or `test/`: add them only when
-the project has real content for them. Tests live next to the code, fixtures go
-in `testdata/`. New command: `cmd/<name>/main.go`. New private package:
-`internal/<name>/`.
+Actions are SHA-pinned. Dependabot updates `go.mod`, the Go `tool` dependencies
+and Actions, but not `tool-versions.env`.
 
-## Tasks
+## New project
 
-| Task | Description |
-| --- | --- |
-| `task tidy` | `go mod tidy` + `go mod verify` |
-| `task fmt` / `task fmt:check` | Format / verify formatting (gofumpt, gci, goimports, golines) |
-| `task lint` / `task lint:ci` | golangci-lint with / without `--fix` |
-| `task lint:actions` | actionlint over `.github/workflows/` |
-| `task verify` | Pre-merge gate: lint, format, workflow lint, race tests, govulncheck |
-| `task test` / `task test:race` | Tests / tests with race detector + coverage |
-| `task test:asan` / `task test:msan` | Sanitizers (linux/amd64, cgo + clang) |
-| `task vuln` | `govulncheck` (via `go tool`) |
-| `task build` / `task build:all` | Build the first `cmd/` app / all apps |
-| `task build -- <app>` | Build a specific app |
-| `task install` | Install built binaries (`PREFIX`, default `/usr/local`) |
-| `task clean` / `task distclean` | Remove artifacts / all caches |
+Copy the template, apply the changes below, then use the Taskfile for day-to-day
+work.
 
-`DEBUG=1 task build` produces a debuggable binary. `task generate` runs
-`go generate` and is intentionally not part of `build`.
-
-## Using this template
-
-1. **Module path**
-
-   ```bash
-   go mod edit -module github.com/<owner>/<project>
-   grep -rl 'github.com/ComixHe/go-template' --include='*.go' . \
-     | xargs sed -i 's|github.com/ComixHe/go-template|github.com/<owner>/<project>|g'
-   ```
-
-   `Taskfile.yaml` and `.goreleaser.yaml` derive the module path automatically.
-
-2. **Application name**
-
-   ```bash
-   git mv cmd/demo cmd/<app>
-   ```
-
-   Then update `builds.main` in `.goreleaser.yaml` (plain path, not a template).
-
-3. **License and ownership** — update `REUSE.toml`, `LICENSES/`, README badges
-   and the Codecov settings.
-
-4. **First release** — see below. `cd.yaml` runs the tests and publishes a
-   **draft** release for review.
-
-## Metadata
-
-`internal/metadata` holds `AppName`, `Version` and `Commit`,
-injected through `-ldflags -X`. If you rename the package or its variables,
-update **both** `METADATA_PKG`/`LDFLAGS` in `Taskfile.yaml` and `ldflags` in
-`.goreleaser.yaml`. The module path itself is derived automatically.
+- **Module path** — `go.mod` and import paths. `Taskfile.yaml` and
+  `.goreleaser.yaml` derive it automatically.
+- **App name** — `cmd/demo` and `builds.main` in `.goreleaser.yaml` (a plain
+  path, not a template).
+- **License** — `REUSE.toml` and `LICENSES/`.
+- **Metadata** — the `internal/metadata` variables, plus `METADATA_PKG` /
+  `LDFLAGS` in `Taskfile.yaml` and `ldflags` in `.goreleaser.yaml`.
+- **Repository settings** — release immutability and the tag ruleset (see
+  [Release](#release)), Codecov can use a `CODECOV_TOKEN` secret.
 
 ## Release
 
-A `v*` tag triggers `.github/workflows/cd.yaml`:
+A SemVer tag triggers the release workflow. The workflow validates that the ref
+is the release tag, reuses the CI workflow, then builds the verified commit with
+the tested Go toolchain and creates a draft release.
 
-1. **verify** — tag name, REUSE, `task test:race`, `goreleaser check`
-2. **release** — build, then create a draft GitHub release
-
-Tag names must match `vMAJOR.MINOR.PATCH` (a `-prerelease` suffix is allowed).
-Signing tags is recommended: `git tag -s v1.0.0 -m "Release v1.0.0"`.
+Tags use `vMAJOR.MINOR.PATCH`, optionally with a `-prerelease` suffix. For v2
+and later, the module path needs the major suffix (`/v2`). Signed tags are
+recommended.
 
 Each release contains:
 
 - `*_linux_{amd64,arm64,riscv64}.tar.gz` and a source tarball
 - one SPDX SBOM per artifact (syft)
 - `checksums.txt` (sha256) and `checksums.txt.sigstore.json` (cosign keyless)
-- build provenance attested over `checksums.txt`, covering every artifact
+- provenance attested over `checksums.txt`, covering every artifact
 
-Actions are pinned to full commit SHAs; Dependabot keeps the pins and version comments up to date.
+Review the draft and publish it manually. Publishing locks the tag and assets.
+Artifacts can be verified with GitHub attestations, the cosign bundle and the
+checksum file. A local dry run is possible with GoReleaser's snapshot mode,
+which skips signing and SBOM generation because they need CI identity or
+external tools.
 
-Verify a download:
+### Repository settings
 
-```bash
-gh attestation verify --owner <owner> <artifact>
-cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp 'https://github.com/<owner>/<repo>/.github/workflows/cd.yaml@refs/tags/.*' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  checksums.txt
-sha256sum -c checksums.txt
-```
+Set once per repository:
 
-Local release check (signing needs CI's OIDC identity, so skip it locally):
+- **Settings → General → Releases → Enable release immutability**
+- A `v*` tag ruleset with *Restrict updates* and *Restrict deletions*
 
-```bash
-goreleaser check
-goreleaser release --snapshot --clean --skip=sign,sbom
-```
+To regenerate a draft, delete the draft (not the tag) and re-run the workflow,
+a published tag name can never be reused.
 
-### Release immutability
+## Continuous integration
 
-For a supply-chain-safe release flow, enable both protections once per repository:
+CI runs on `main` pushes and pull requests:
 
-1. **Settings → General → Releases → Enable release immutability.** Applies to
-   future releases.
-2. A **tag ruleset** for `v*` with *Restrict updates* and *Restrict deletions*
-   (creation stays allowed).
+- REUSE license compliance
+- module tidy/checksum verification and actionlint
+- golangci-lint with SARIF upload to code scanning
+- Dependency Review on pull requests
+- unit and race tests, govulncheck, and Codecov coverage
+- GoReleaser configuration check and cross-platform snapshot build
 
-`cd.yaml` creates a draft with every asset attached; review it, then publish
-manually. Publishing seals the release:
+CodeQL has its own workflow and runs on `main` pushes and weekly. A separate
+scheduled workflow runs `govulncheck` weekly, so CVEs disclosed without a code
+change are still reported. Both schedules use Friday 23:00 UTC+8 (15:00 UTC).
+Dependency Review is a pull-request diff gate, it cannot be replaced by a
+schedule.
 
-- the tag is locked to its commit and cannot be moved or deleted while the
-  release exists
-- release assets cannot be added, modified or deleted
-- after deleting the release you can delete the tag, but that tag name can
-  never be reused
+Code scanning, CodeQL and Dependency Review need a public repository, or GitHub
+Advanced Security on a private one. Codecov uploads without a token for public
+repositories, `CODECOV_TOKEN` is optional for protected branches. Go Report Card
+is external and needs no workflow. Coverage is still written locally as
+`coverage.txt`.
 
-If a draft must be regenerated, delete the draft (not the tag) and re-run the
-workflow. A published tag is final: cut a new version instead of reusing it.
-
-## Code quality
-
-`.golangci.yaml` enables 43 linters with no exclusion presets, no per-path
-silencing and no `uniq-by-line` deduplication. Complexity is measured with
-cognitive complexity (`gocognit`), not cyclomatic complexity. Suppressions must
-be narrow and explained:
-
-```go
-//nolint:errcheck // the error is reported by the caller
-```
-
-Action and vulnerability tool versions live in `go.mod` (`tool` block), so Dependabot updates them with the module graph.
-
-Run `task lint` to fix what can be fixed and `task verify` before pushing.
+The release workflow reuses this workflow for tag releases, skipping the
+snapshot build and the checks that only make sense on `main` or pull requests.
 
 ## License
 

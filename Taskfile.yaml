@@ -1,8 +1,5 @@
 version: '3'
 
-# Respect .gitignore when expanding sources/generates globs.
-use_gitignore: true
-
 vars:
   PROJECT_NAME:
     sh: basename "{{.USER_WORKING_DIR}}"
@@ -48,6 +45,12 @@ tasks:
       - go mod tidy
       - go mod verify
 
+  tidy:check:
+    desc: Verify module files are tidy without modifying them
+    cmds:
+      - go mod tidy -diff
+      - go mod verify
+
   prepare:
     desc: Download the modules required to build the project
     internal: true
@@ -56,12 +59,12 @@ tasks:
       - go mod download
 
   fmt:
-    desc: Format the code with gofumpt, gci, goimports and golines
+    desc: Format the code with gofumpt, gci and goimports
     cmds:
       - golangci-lint fmt
 
-  fmt:check:
-    desc: Check formatting without modifying files
+  fmt:diff:
+    desc: Show formatting differences without modifying files (lint:ci enforces formatting)
     cmds:
       - golangci-lint fmt --diff
 
@@ -114,6 +117,8 @@ tasks:
       Builds the Go binary for a specific application in the cmd/ directory.
       If no appname is provided, the first directory found in cmd/ is used.
       Versions and metadata are injected through -ldflags.
+      Always invokes go build so flags, Git metadata and embedded assets are
+      respected; Go's own build cache avoids unnecessary compilation.
     vars:
       APP_NAME: '{{.CLI_ARGS | default .DEFAULT_APP}}'
       TARGET_PATH: './cmd/{{.APP_NAME}}'
@@ -131,15 +136,6 @@ tasks:
         {{if .DEBUG}}-gcflags="all=-N -l"{{end}}
         -ldflags "{{if not .DEBUG}}-s -w {{end}}-X '{{.METADATA_PKG}}.AppName={{.APP_NAME}}' {{.LDFLAGS}}"
         -o bin/{{.APP_NAME}} {{.TARGET_PATH}}
-    sources:
-      - 'cmd/{{.APP_NAME}}/**/*.go'
-      - 'internal/**/*.go'
-      - go.mod
-      - go.sum
-      - Taskfile.yaml
-      - exclude: '**/*_test.go'
-    generates:
-      - 'bin/{{.APP_NAME}}'
 
   test:
     desc: Run all tests
@@ -185,10 +181,10 @@ tasks:
       - task: test:memory
 
   verify:
-    desc: Run the pre-merge gate (lint, format, workflow lint, race tests, vulnerability scan)
+    desc: Run the pre-merge gate (module checks, lint, workflow lint, race tests, vulnerability scan)
     cmds:
+      - task: tidy:check
       - task: lint:ci
-      - task: fmt:check
       - task: lint:actions
       - task: test:race
       - task: vuln

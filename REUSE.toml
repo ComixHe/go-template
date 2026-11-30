@@ -16,6 +16,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = [
 	".github/workflows/*.yaml",
 	".github/dependabot.yaml",
+	".github/tool-versions.env",
 	".golangci.yaml",
 	".goreleaser.yaml",
 	".codecov.yaml",
